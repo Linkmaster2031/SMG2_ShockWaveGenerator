@@ -1,4 +1,4 @@
-#include "Game/MapObj/ShockWaveGenerator.h"
+#include "ShockWaveGenerator.h"
 #include "Game/LiveActor/ActorCameraInfo.h"
 #include "Game/LiveActor/HitSensor.h"
 #include "Game/Util/NerveUtil.h"
@@ -34,7 +34,7 @@ ShockWaveGenerator::ShockWaveGenerator(const char* pName) : LiveActor(pName), mC
 
 void ShockWaveGenerator::init(const JMapInfoIter& rIter) {
     MR::initDefaultPos(this, rIter);
-    initModelManagerWithAnm("ShockWaveGenerator", nullptr, false);
+    initModelManagerWithAnm("ShockWaveGenerator", nullptr, nullptr, false);
     MR::connectToSceneIndirectMapObj(this);
     initHitSensor(3);
     MR::addBodyMessageSensorMapObj(this);
@@ -47,11 +47,11 @@ void ShockWaveGenerator::init(const JMapInfoIter& rIter) {
     }
 
     initEffectKeeper(0, nullptr, false);
-    initSound(2, false);
+    initSound(2, "ShockWaveGenerator", &mTranslation, false);
 
     MR::setClippingTypeSphereContainsModelBoundingBox(this, 100.0f);
-    MR::useStageSwitchSleep(this, rIter);
-    initNerve(GET_NERVE(ShockWaveGenerator, ShockWaveGeneratorNrvWait));
+    MR::useStageSwitchAwake(this, rIter);
+    initNerve(GET_NERVE(ShockWaveGenerator, ShockWaveGeneratorNrvWait), 0);
     makeActorAppeared();
 }
 
@@ -61,7 +61,7 @@ void ShockWaveGenerator::exeWait() {
         MR::startBtk(this, "SpinHit");
         MR::setBrkFrameAndStop(this, 0.0f);
         MR::setBtkFrameAndStop(this, 0.0f);
-#if (VERSION == RMGP01 || VERSION == RMGK01 || VERSION == SHIELD)
+#if (VERSION == SB4P01 || VERSION == SB4K01 || VERSION == SB4W01)
         MR::validateClipping(this);
 #endif
     }
@@ -69,10 +69,10 @@ void ShockWaveGenerator::exeWait() {
 
 void ShockWaveGenerator::exeDemoEcho() {
     if (MR::isFirstStep(this)) {
-        MR::startActorCameraTargetSelf(this, mCameraInfo);
+        MR::startActorCameraTargetSelf(this, mCameraInfo, 0);
     }
 
-    MR::tryRumblePadVeryWeak(this, WPAD_CHAN0);
+    MR::tryRumblePadVeryWeak(this, 0);
 
     if (MR::isStep(this, ::sStepForDemoEcho)) {
         MR::endDemo(this, ::cDemoCameraName);
@@ -82,16 +82,16 @@ void ShockWaveGenerator::exeDemoEcho() {
 
 void ShockWaveGenerator::exeGenerate() {
     if (MR::isFirstStep(this)) {
-        MR::startAllAnim(this, "SpinHit");
+        MR::tryStartAllAnim(this, "SpinHit");
         sendMsgShockWaveToNearEnemy();
         MR::emitEffect(this, "ShockWave");
         MR::shakeCameraWeak();
-        MR::tryRumblePadStrong(this, WPAD_CHAN0);
+        MR::tryRumblePadStrong(this, 0);
     }
 
     if (MR::isStep(this, ::sStepForGenerate)) {
         if (mCameraInfo != nullptr) {
-            MR::endActorCamera(this, mCameraInfo, false);
+            MR::endActorCamera(this, 0, mCameraInfo, false);
         }
         setNerve(GET_NERVE(ShockWaveGenerator, ShockWaveGeneratorNrvWait));
     }
@@ -136,7 +136,7 @@ void ShockWaveGenerator::startShockWave() {
     MR::startSound(this, "SE_OJ_SHOCK_WAVE_GENERATE");
     if (mCameraInfo != nullptr) {
         if (isPlayerInCameraStartRange()) {
-#if (VERSION == RMGJ01 || VERSION == RMGE01)
+#if (VERSION == SB4J01 || VERSION == SB4E01)
             MR::requestStartDemoWithoutCinemaFrame(this, ::cDemoCameraName, GET_NERVE(ShockWaveGenerator, ShockWaveGeneratorNrvDemoEcho), nullptr);
 #else
             if (MR::tryStartDemoWithoutCinemaFrame(this, ::cDemoCameraName)) {
@@ -156,7 +156,7 @@ void ShockWaveGenerator::startShockWave() {
 void ShockWaveGenerator::sendMsgShockWaveToNearEnemy() {
     HitSensor* other;
     HitSensor* shockSensor = getSensor("shock");
-    for (s32 idx = 0; idx < shockSensor->mSensorCount; idx++) {
+    for (s32 idx = 0; idx < shockSensor->mNumSensors; idx++) {
         other = shockSensor->mSensors[idx];
         if (MR::isSensorEnemy(other)) {
             MR::sendMsgToEnemyAttackShockWave(other, shockSensor);
@@ -169,6 +169,6 @@ bool ShockWaveGenerator::isHitCylinder(HitSensor* pSender, HitSensor* pReceiver)
     diff.sub(pSender->mPosition, pReceiver->mPosition);
     TVec3f up;
     MR::calcUpVec(&up, this);
-    TVec3f horiz = diff.killElement(up);
-    return horiz.length() <= pSender->getRadius() + 140.0f;
+    TVec3f horiz = MR::vecKillElement(diff, up, &diff);
+    return horiz.length() <= pSender->mRadius + 140.0f;
 }
